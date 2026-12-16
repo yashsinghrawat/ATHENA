@@ -7,6 +7,7 @@ the rest of the ATHENA pipeline.
 """
 
 from google import genai
+from google.genai import types
 
 from src.config import GEMINI_API_KEY, ATHENA_MODEL, STATE_DIMENSIONS
 from src.schemas import ATHENAState
@@ -26,7 +27,18 @@ def _get_client():
                 "Add your key to the .env file."
             )
 
-        _client = genai.Client(api_key=GEMINI_API_KEY)
+        _client = genai.Client(
+            api_key=GEMINI_API_KEY,
+            http_options=types.HttpOptions(
+                timeout=60_000,
+                retry_options=types.HttpRetryOptions(
+                    attempts=3,
+                    initial_delay=1.0,
+                    max_delay=4.0,
+                    http_status_codes=[429, 500, 502, 503, 504],
+                ),
+            ),
+        )
 
     return _client
 
@@ -81,22 +93,30 @@ def analyze(text: str) -> dict:
     if not text or not text.strip():
         raise ValueError("Journal entry cannot be empty.")
 
+    print("ATHENA: creating Gemini client...", flush=True)
+
     client = _get_client()
+    print("ATHENA: sending request to Gemini...", flush=True)
 
     interaction = client.interactions.create(
-    model=ATHENA_MODEL,
-    system_instruction=SYSTEM_PROMPT,
-    input=text,
-    response_format={
-        "type": "text",
-        "mime_type": "application/json",
-        "schema": ATHENAState.model_json_schema(),
-    },
-)
-
-    state = ATHENAState.model_validate_json(
-        interaction.output_text
+        model=ATHENA_MODEL,
+        system_instruction=SYSTEM_PROMPT,
+        input=text,
+        response_format={
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": ATHENAState.model_json_schema(),
+        },
     )
+    print("ATHENA: Gemini response received.", flush=True)
+
+    output_text = interaction.output_text
+    if not output_text or not output_text.strip():
+        raise RuntimeError(
+            "Gemini returned an empty response. Please try again."
+        )
+
+    state = ATHENAState.model_validate_json(output_text)
 
     result = state.model_dump()
 

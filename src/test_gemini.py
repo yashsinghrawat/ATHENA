@@ -1,13 +1,28 @@
-from dotenv import load_dotenv
-from google import genai
+"""Manual Gemini smoke test.
 
-load_dotenv()
+Run with: python -m src.test_gemini
+"""
 
-client = genai.Client()
+from src.emotion_engine import analyze
 
-response = client.models.generate_content(
-    model="gemini-3.5-flash-lite",
-    contents="Explain semantic embeddings in one sentence."
-)
 
-print(response.text)
+def main():
+    text = (
+        "I have several deadlines approaching. "
+        "I feel exhausted and worried about finishing my work."
+    )
+
+    result = analyze(text)
+
+    print("\n===== ATHENA GEMINI SMOKE TEST =====")
+    print("Analysis completed successfully.")
+    print("\nEmotional state:")
+    for dimension, score in result["emotional_state"].items():
+        print(f"  {dimension}: {score}")
+
+    print(f"\nConfidence: {result['confidence']}")
+    print(f"Topics: {result['topics']}")
+
+
+if __name__ == "__main__":
+    main()
